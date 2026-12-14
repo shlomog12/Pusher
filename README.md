@@ -127,6 +127,7 @@ TweetSourceFactory.register("rss", RssTweetSource.from_config)
 | `REMOVE_LINKS` | no | `false` | `true` removes the links from the message text, so it has no link preview either |
 | `STATE_FILE` | no | `state.json` | Where the last processed tweet id is stored |
 | `LOG_LEVEL` | no | `INFO` | Logging level |
+| `HEALTHCHECK_URL` | no | | URL requested after every check that succeeded, e.g. a [healthchecks.io](https://healthchecks.io) ping URL (see [Knowing when the bot is down](#knowing-when-the-bot-is-down)) |
 
 \* Required unless `TWITTER_MY_USERNAME` is set, which is then used as the only entry.
 
@@ -213,6 +214,19 @@ docker build -t pusher .                                  # API source
 docker build -t pusher --build-arg WITH_SCRAPER=true .    # also supports the scraper
 docker run -d --name pusher --env-file .env -v pusher-data:/data pusher
 ```
+
+## Knowing when the bot is down
+
+Set `HEALTHCHECK_URL` to have the bot request a URL after every check that
+succeeded. With a free [healthchecks.io](https://healthchecks.io) check, you
+get an email or Telegram message when those requests stop, e.g. because the
+computer running the bot is off or the X API keeps failing:
+
+1. Create a check with a period of 1 minute (`POLL_INTERVAL_SECONDS`) and a
+   grace time of 15 minutes, so a few failed checks don't alert you.
+2. Add the integrations you want under **Integrations** (email is on by default).
+3. Set the check's ping URL in `.env`, e.g.
+   `HEALTHCHECK_URL=https://hc-ping.com/<uuid>`, and restart the bot.
 
 ## Deploying to a server
 

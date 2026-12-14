@@ -1,5 +1,7 @@
 from dataclasses import replace
 
+import requests
+
 from pusher.config import Config
 from pusher.main import TweetForwarder
 from pusher.models import Tweet
@@ -254,3 +256,53 @@ def test_a_quoted_tweet_already_sent_is_not_sent_again(tmp_path):
 
     assert forwarder.run_once() == 2
     assert telegram.sent == ["60", "61"]
+
+
+class FakeSession:
+    def __init__(self, error=None):
+        self.urls = []
+        self.error = error
+
+    def get(self, url, timeout):
+        self.urls.append(url)
+        if self.error:
+            raise self.error
+        return self
+
+    def raise_for_status(self):
+        pass
+
+
+def _health_forwarder(tmp_path, source, session):
+    config = replace(_config(tmp_path), healthcheck_url="https://hc-ping.com/abc")
+    state = StateStore(config.state_file)
+    state.save_last_tweet_id(source.username, "1")
+    return TweetForwarder(config, [source], FakeTelegram(), state, session)
+
+
+def test_the_health_check_is_reported_only_after_a_successful_check(tmp_path):
+    session = FakeSession()
+    _health_forwarder(tmp_path, FakeSource("Page", []), session).run_once()
+    assert session.urls == ["https://hc-ping.com/abc"]
+
+    session = FakeSession()
+    broken = FakeSource("Page", [], error=TweetSourceError("down"))
+    _health_forwarder(tmp_path / "broken", broken, session).run_once()
+    assert session.urls == []
+
+
+def test_a_failing_health_check_does_not_stop_the_bot(tmp_path):
+    session = FakeSession(error=requests.ConnectionError("offline"))
+    source = FakeSource("Page", [_tweet("2", {"me"})], mentioned_usernames=["me"])
+
+    assert _health_forwarder(tmp_path, source, session).run_once() == 1
+
+
+def test_no_health_check_is_reported_without_a_url(tmp_path):
+    session = FakeSession()
+    forwarder = TweetForwarder(
+        _config(tmp_path), [FakeSource("Page", [])], FakeTelegram(),
+        StateStore(tmp_path / "state.json"), session,
+    )
+    forwarder.run_once()
+    assert session.urls == []

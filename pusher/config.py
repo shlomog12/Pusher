@@ -105,6 +105,8 @@ class Config:
     remove_links: bool = False
     state_file: Path = Path("state.json")
     log_level: str = "INFO"
+    # Requested after every check that succeeded, e.g. a healthchecks.io ping URL.
+    healthcheck_url: str | None = None
     twitter_bearer_token: str | None = None
     scraper_auth_token: str | None = None
     scraper_ct0: str | None = None
@@ -184,6 +186,7 @@ class Config:
             remove_links=_bool("REMOVE_LINKS", False),
             state_file=Path(os.getenv("STATE_FILE", "state.json")),
             log_level=os.getenv("LOG_LEVEL", "INFO").upper(),
+            healthcheck_url=_optional("HEALTHCHECK_URL"),
             twitter_bearer_token=_optional("TWITTER_BEARER_TOKEN"),
             scraper_auth_token=_optional("X_AUTH_TOKEN"),
             scraper_ct0=_optional("X_CT0"),

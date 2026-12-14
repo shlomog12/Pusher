@@ -18,6 +18,8 @@ from pusher.telegram_client import SentTweet, TelegramApiError, TelegramClient
 
 logger = logging.getLogger("pusher")
 
+HEALTHCHECK_TIMEOUT_SECONDS = 10
+
 
 class TweetForwarder:
     def __init__(
@@ -26,24 +28,41 @@ class TweetForwarder:
         sources: list[TweetSource],
         telegram: TelegramClient,
         state: StateStore,
+        session: requests.Session | None = None,
     ) -> None:
         self._config = config
         self._sources = sources
         self._telegram = telegram
         self._state = state
+        self._session = session or requests.Session()
 
     def run_once(self) -> int:
         """Check every source once. Returns the number of notifications sent.
 
         A failing source is logged and skipped so it doesn't block the others.
+        When every source was checked, the health check URL is requested, so a
+        monitor that stops hearing from it can tell that the bot is down.
         """
         sent = 0
+        failed = False
         for source in self._sources:
             try:
                 sent += self._check(source)
             except (TweetSourceError, TelegramApiError, requests.RequestException):
                 logger.exception("Checking @%s failed, will retry", source.username)
+                failed = True
+        if not failed:
+            self._report_healthy()
         return sent
+
+    def _report_healthy(self) -> None:
+        url = self._config.healthcheck_url
+        if not url:
+            return
+        try:
+            self._session.get(url, timeout=HEALTHCHECK_TIMEOUT_SECONDS).raise_for_status()
+        except requests.RequestException as exc:
+            logger.warning("Reporting to the health check failed: %s", exc)
 
     def run_forever(self, stop_event: threading.Event) -> None:
         for source in self._sources:
