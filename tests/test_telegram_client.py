@@ -1,7 +1,9 @@
 import json
+from dataclasses import replace
 
 import pytest
 
+from pusher import telegram_client
 from pusher.models import Media, MediaType, Tweet
 from pusher.telegram_client import (
     SentTweet,
@@ -122,6 +124,44 @@ def test_falls_back_to_links_when_upload_fails():
 
     assert [p["method"] for p in session.posts] == ["sendVideo", "sendVideo", "sendMessage"]
     assert VIDEO.url in session.posts[2]["data"]["text"]
+
+
+class SizedSession(FakeSession):
+    """Downloads ``sizes[url]`` bytes for each URL."""
+
+    def __init__(self, sizes, responses=None):
+        super().__init__(responses)
+        self._sizes = sizes
+
+    def get(self, url, stream=False, timeout=None):
+        self.gets.append(url)
+        return FakeResponse({}, content=b"x" * self._sizes[url])
+
+
+def test_uploads_a_smaller_version_of_a_video_that_is_too_big(monkeypatch):
+    monkeypatch.setattr(telegram_client, "MAX_UPLOAD_BYTES", 10)
+    video = replace(VIDEO, smaller_urls=("https://video/mid.mp4", "https://video/low.mp4"))
+    sizes = {VIDEO.url: 50, "https://video/mid.mp4": 8, "https://video/low.mp4": 2}
+    session = SizedSession(sizes, responses=[{"ok": False, "description": "too big"}])
+
+    sent = TelegramClient("token", "42", session=session).send_tweet(_tweet(media=(video,)))
+
+    assert session.gets == [VIDEO.url, "https://video/mid.mp4"]
+    assert [p["method"] for p in session.posts] == ["sendVideo", "sendVideo"]
+    assert session.posts[1]["files"]["video"] == ("mid.mp4", b"x" * 8)
+    assert sent.text_message_id == 2
+
+
+def test_sends_links_when_no_version_of_a_video_is_small_enough(monkeypatch):
+    monkeypatch.setattr(telegram_client, "MAX_UPLOAD_BYTES", 10)
+    video = replace(VIDEO, smaller_urls=("https://video/low.mp4",))
+    sizes = {VIDEO.url: 50, "https://video/low.mp4": 20}
+    session = SizedSession(sizes, responses=[{"ok": False, "description": "too big"}])
+
+    TelegramClient("token", "42", session=session).send_tweet(_tweet(media=(video,)))
+
+    assert [p["method"] for p in session.posts] == ["sendVideo", "sendMessage"]
+    assert VIDEO.url in session.posts[1]["data"]["text"]
 
 
 def test_split_text_escapes_html_and_respects_limit():

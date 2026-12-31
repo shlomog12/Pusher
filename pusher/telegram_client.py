@@ -43,6 +43,10 @@ class TelegramApiError(RuntimeError):
     """Raised when the Telegram Bot API rejects a request."""
 
 
+class MediaTooLargeError(TelegramApiError):
+    """Raised when a media file is over the size Telegram accepts for uploads."""
+
+
 @dataclass(frozen=True)
 class SentTweet:
     """The Telegram messages a tweet was sent as, so an edit of it can update them."""
@@ -223,7 +227,7 @@ class TelegramClient:
             data["supports_streaming"] = "true"
 
         if upload:
-            files[field] = self._download(item.url)
+            files[field] = self._download_media(item)
         else:
             data[field] = item.url
         return _message_ids(self._call(method, data=data, files=files or None))
@@ -243,7 +247,7 @@ class TelegramClient:
             }
             if upload:
                 name = f"file{index}"
-                files[name] = self._download(item.url)
+                files[name] = self._download_media(item)
                 entry["media"] = f"attach://{name}"
             else:
                 entry["media"] = item.url
@@ -258,6 +262,15 @@ class TelegramClient:
             files=files or None,
         ))
 
+    def _download_media(self, item: Media) -> tuple[str, bytes]:
+        """Download the media, or the largest of its smaller versions Telegram accepts."""
+        for url in (item.url, *item.smaller_urls):
+            try:
+                return self._download(url)
+            except MediaTooLargeError:
+                logger.info("%s exceeds Telegram's upload limit", url)
+        raise MediaTooLargeError(f"Media exceeds Telegram upload limit: {item.url}")
+
     def _download(self, url: str) -> tuple[str, bytes]:
         with self._session.get(url, stream=True, timeout=self._timeout) as response:
             response.raise_for_status()
@@ -266,7 +279,7 @@ class TelegramClient:
             for chunk in response.iter_content(DOWNLOAD_CHUNK_BYTES):
                 size += len(chunk)
                 if size > MAX_UPLOAD_BYTES:
-                    raise TelegramApiError(f"Media exceeds Telegram upload limit: {url}")
+                    raise MediaTooLargeError(f"Media exceeds Telegram upload limit: {url}")
                 chunks.append(chunk)
         filename = url.split("?", 1)[0].rsplit("/", 1)[-1] or "media"
         return filename, b"".join(chunks)

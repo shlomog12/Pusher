@@ -49,6 +49,7 @@ def test_parse_tweet_extracts_photo_and_best_video_variant():
     assert [m.type for m in tweet.media] == [MediaType.PHOTO, MediaType.VIDEO]
     assert tweet.media[0].url == "https://pbs.twimg.com/a.jpg"
     assert tweet.media[1].url == "https://video/high.mp4"
+    assert tweet.media[1].smaller_urls == ("https://video/low.mp4",)
 
 
 def test_parse_tweet_prefers_long_form_note_text():

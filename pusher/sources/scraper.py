@@ -18,10 +18,10 @@ from pusher.models import Media, MediaType, Tweet, merge_threads
 from pusher.sources.base import (
     TweetSource,
     TweetSourceError,
-    best_mp4_url,
     drop_status_link,
     expand_urls,
     is_allowed,
+    mp4_urls,
 )
 
 if TYPE_CHECKING:
@@ -355,11 +355,11 @@ def parse_media(raw: dict[str, Any]) -> Media | None:
     if media_type == "photo":
         return Media(MediaType.PHOTO, preview) if preview else None
     if media_type in ("video", "animated_gif"):
-        url = best_mp4_url((raw.get("video_info") or {}).get("variants", []))
-        if not url:
+        urls = mp4_urls((raw.get("video_info") or {}).get("variants", []))
+        if not urls:
             return None
         kind = MediaType.VIDEO if media_type == "video" else MediaType.ANIMATION
-        return Media(kind, url, preview)
+        return Media(kind, urls[0], preview, tuple(urls[1:]))
     return None
 
 

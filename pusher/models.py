@@ -19,6 +19,9 @@ class Media:
     type: MediaType
     url: str
     thumbnail_url: str | None = None
+    # Lower quality versions of a video, largest first, for when ``url`` is too
+    # big to upload to Telegram.
+    smaller_urls: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

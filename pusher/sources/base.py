@@ -84,13 +84,11 @@ def is_allowed(
     return True
 
 
-def best_mp4_url(variants: list[dict[str, Any]]) -> str | None:
-    """Pick the highest bitrate MP4 out of X's video variants."""
-    mp4_variants = [v for v in variants if v.get("content_type") == "video/mp4"]
-    if not mp4_variants:
-        return None
-    best = max(mp4_variants, key=lambda v: v.get("bit_rate", v.get("bitrate", 0)) or 0)
-    return best.get("url")
+def mp4_urls(variants: list[dict[str, Any]]) -> list[str]:
+    """The MP4s out of X's video variants, highest bitrate first."""
+    mp4_variants = [v for v in variants if v.get("content_type") == "video/mp4" and v.get("url")]
+    mp4_variants.sort(key=lambda v: v.get("bit_rate", v.get("bitrate", 0)) or 0, reverse=True)
+    return [v["url"] for v in mp4_variants]
 
 
 def expand_urls(text: str, urls: list[dict[str, Any]], media_urls: set[str]) -> str:

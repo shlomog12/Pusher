@@ -39,6 +39,7 @@ someone had sent it to you directly.
    no text of its own sends only the quoted tweet.
 3. Media is first sent by URL. If Telegram can't fetch it (Telegram fetches files
    up to 20 MB by URL), the bot downloads the file and uploads it (up to 50 MB).
+   A video over 50 MB is uploaded in the best of X's lower qualities that fits.
    If that fails too, it sends the media as links.
 4. Edited tweets: on X every edit is a new tweet. When the original and its
    edits come in the same check, only the newest version is sent. An edit that
